@@ -149,6 +149,7 @@ class ScriptExecutor():
             logger.info("Arch: sudo pacman -S tk")
             logger.info("CentOS/Redhat: sudo yum install tkinter")
             logger.info("Fedora: sudo dnf install python3-tkinter")
+            logger.info("SLES/openSUSE: sudo zypper install python3-tk")
             raise FaceswapError("TkInter not found") from err
 
     @classmethod
