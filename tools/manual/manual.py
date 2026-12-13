@@ -278,7 +278,7 @@ class Manual(tk.Tk):
         # Allow keypad keys to be used for numbers
         press = event.keysym.replace("KP_", "") if event.keysym.startswith("KP_") else event.keysym
         assert isinstance(event.state, int)
-        modifier = "_".join(val for key, val in modifiers.items() if event.state & key != 0)
+        modifier = "_".join(val for key, val in modifiers.items() if (event.state & key) != 0)
         key_press = "_".join([modifier, press]) if modifier else press
         if key_press.lower() in bindings:
             logger.trace("key press: %s, action: %s",  # type:ignore[attr-defined]
