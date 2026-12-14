@@ -2,6 +2,7 @@
 """Run the training loop for a training plugin"""
 from __future__ import annotations
 
+import gc
 import logging
 import os
 import typing as T
@@ -541,6 +542,9 @@ class Trainer:  # pylint:disable=too-many-instance-attributes
         if do_snapshot:
             self._model.io.snapshot()
         self._update_viewers(viewer, do_timelapse)
+        if self._model.iterations % 10 == 0:
+            # Keras < 3.16 holds layer inputs in reference cycles (keras-team/keras#23110)
+            gc.collect()
 
     def _clear_tensorboard(self) -> None:
         """Stop Tensorboard logging.
