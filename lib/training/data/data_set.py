@@ -607,16 +607,30 @@ class MultiDataset(Dataset):
         """Shuffle all of the contained dataset's data"""
         self._indices = self._shuffle_indices()
 
-    def __getitem__(self, index: int) -> tuple[np.ndarray, ...]:
+    @property
+    def indices(self) -> npt.NDArray[np.int64]:
+        """The current shuffled indices of shape (num_datasets, length)"""
+        return self._indices
+
+    def __getitem__(self, index: int | tuple[int, ...]) -> tuple[np.ndarray, ...]:
         """Obtain the next item from each of the contained datasets
+
+        Parameters
+        ----------
+        index
+            The position within the dataset, or a tuple of the index to use for each contained
+            dataset
 
         Returns
         -------
         tuple of arrays of shape (num_inputs, ...) for each input dataset's output
         """
-        if self._is_random:
-            results: list[tuple[np.ndarray, ...]] = [dataset[self._indices[i][index]]
-                                                     for i, dataset in enumerate(self._datasets)]
+        results: list[tuple[np.ndarray, ...]]
+        if isinstance(index, tuple):
+            results = [dataset[i] for dataset, i in zip(self._datasets, index)]
+        elif self._is_random:
+            results = [dataset[self._indices[i][index]]
+                       for i, dataset in enumerate(self._datasets)]
         else:
             results = [dataset[index] for dataset in self._datasets]
 

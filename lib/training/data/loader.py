@@ -25,6 +25,35 @@ if T.TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class _IndexSampler(tch_data.Sampler):
+    """Wraps a sampler to yield the index of each contained dataset of a :class:`MultiDataset`.
+
+    The sampler runs in the main process, so indices that are re-shuffled at the end of each epoch
+    reach persistent data loader workers, which hold their own copy of the dataset.
+
+    Parameters
+    ----------
+    dataset
+        The multi dataset to obtain the shuffled indices from
+    sampler
+        The sampler that selects positions within the dataset
+    """
+    def __init__(self, dataset: MultiDataset, sampler: tch_data.Sampler) -> None:
+        super().__init__()
+        self._dataset = dataset
+        self.sampler = sampler
+
+    def __len__(self) -> int:
+        """The length of the wrapped sampler"""
+        return len(self.sampler)  # type:ignore[arg-type]
+
+    def __iter__(self) -> T.Iterator[tuple[int, ...]]:
+        """Yield the index for each contained dataset for each position from the sampler"""
+        indices = self._dataset.indices
+        for position in self.sampler:
+            yield tuple(indices[:, position].tolist())
+
+
 class TrainLoader():  # pylint:disable=too-many-instance-attributes
     """Generator for feeding faceswap models with multiple inputs and outputs. Gets the next items
     from each of the configured loaders and collates them for feeding into a model
@@ -110,8 +139,9 @@ class TrainLoader():  # pylint:disable=too-many-instance-attributes
                              landmarks=self._landmarks)
         retval = DataLoader(dataset=train_set,
                             batch_size=self._config.batch_size,
-                            sampler=self._sampler(train_set),
+                            sampler=_IndexSampler(train_set, self._sampler(train_set)),
                             num_workers=num_workers,
+                            persistent_workers=num_workers > 0,
                             prefetch_factor=trn_cfg.Loader.pre_fetch(),
                             collate_fn=collate_fn,
                             pin_memory=True,
@@ -141,8 +171,9 @@ class TrainLoader():  # pylint:disable=too-many-instance-attributes
             epoch = self._epoch
             logger.debug("[TrainLoader] epoch %s end", epoch)
 
-            if isinstance(self._loader.sampler, tch_data.DistributedSampler):
-                self._loader.sampler.set_epoch(epoch + 1)
+            base_sampler = T.cast(_IndexSampler, self._loader.sampler).sampler
+            if isinstance(base_sampler, tch_data.DistributedSampler):
+                base_sampler.set_epoch(epoch + 1)
             T.cast(MultiDataset, self._loader.dataset).shuffle()
             self._iterator = iter(self._loader)
             inputs, targets, meta = next(self._iterator)
@@ -230,6 +261,7 @@ class PreviewLoader():
                             batch_size=self._batch_size,
                             sampler=self._sampler(preview_set),
                             num_workers=1,  # Previews don't need speed
+                            persistent_workers=True,
                             pin_memory=True,
                             drop_last=True)
         logger.debug("[PreviewLoader] Set loader : %s", retval)
